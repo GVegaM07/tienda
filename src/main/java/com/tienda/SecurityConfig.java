@@ -1,7 +1,12 @@
 package com.tienda;
 
+import com.tienda.domain.Ruta;
+import com.tienda.service.RutaService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -20,14 +25,21 @@ public class SecurityConfig {
     public static final String[] ADMIN_URL = {"/producto/**", "/categoria/**", "/usuario/**", "/consultas/**"};
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http.authorizeHttpRequests(request -> request
-                .requestMatchers(PUBLIC_URL).permitAll()
-                .requestMatchers(USUARIO_URL).hasRole("USUARIO")
-                .requestMatchers(ADMIN_OR_VENDEDOR_URL).hasAnyRole("ADMIN", "VENDEDOR")
-                .requestMatchers(ADMIN_URL).hasRole("ADMIN")
-                .anyRequest().authenticated()
-        ).formLogin(form -> form // Configuración de formulario de login
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, @Lazy RutaService rutaService) throws Exception {
+        
+        var rutas = rutaService.getRutas();
+        
+        http.authorizeHttpRequests(request->{
+            for (Ruta ruta: rutas) {
+                if (ruta.isRequiereRol())
+                {
+                    request.requestMatchers(ruta.getRuta()).hasRole(ruta.getRol().getRol());
+                }
+            }
+            request.anyRequest().authenticated();
+        });      
+        
+        http.formLogin(form -> form // Configuración de formulario de login
                 .loginPage("/login")
                 .loginProcessingUrl("/login")
                 .defaultSuccessUrl("/", true)
@@ -73,4 +85,12 @@ public class SecurityConfig {
                 .build();
         return new InMemoryUserDetailsManager(juan, rebeca, pedro);
     }
+    
+    @Autowired
+    public void configurerGlobal(AuthenticationManagerBuilder build,
+            @Lazy PasswordEncoder passwordEncoder,
+            @Lazy UserDetailsService userDetailsService) throws Exception {
+        build.userDetailsService(userDetailsService).passwordEncoder(passwordEncoder);
+    }
+
 }
